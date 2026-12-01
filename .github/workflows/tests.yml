@@ -9,17 +9,21 @@ on:
   # The release workflow runs these tests first and only publishes if they pass.
   workflow_call:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A new run of a PR cancels the older one. A run on main, a manual run,
+  # or a workflow_call has a group of its own, so no later run cancels it,
+  # running or pending.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   regression-tests:
     name: Regression tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,16 +41,18 @@ jobs:
         # fatal unbound-variable error under set -u. Exercise the container
         # listing with a container-less docker stub to cover that path.
         run: |
-          mkdir -p test-stub
-          printf '#!/bin/sh\nexit 0\n' > test-stub/docker
-          chmod +x test-stub/docker
+          mkdir -p "$RUNNER_TEMP/test-stub"
+          printf '#!/bin/sh\nexit 0\n' > "$RUNNER_TEMP/test-stub/docker"
+          chmod +x "$RUNNER_TEMP/test-stub/docker"
           docker run --rm -e "PATH=/stub:/usr/local/bin:/usr/bin:/bin" \
-            -v "$PWD/test-stub:/stub:ro" -v "$PWD:/mnt:ro" -w /mnt \
+            -v "$RUNNER_TEMP/test-stub:/stub:ro" -v "$PWD:/mnt:ro" -w /mnt \
             bash:4.3 bash ./syno_docker_list_containers.sh
 
   shell-analysis:
     name: ShellCheck
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,6 +60,15 @@ jobs:
           persist-credentials: false
 
       - name: Run ShellCheck
-        # koalaman/shellcheck is a scratch image (no shell), so it runs as a
-        # step container rather than a job container.
-        run: docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d -x ./*.sh manual-tests/*.sh tests/*.sh tests/cases/*.sh tests/lib/*.sh
+        uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # v2.0.0
+        env:
+          # Follow `source`d files, as the tests do with tests/lib/*.sh.
+          SHELLCHECK_OPTS: -x
+        with:
+          version: v0.10.0
+          severity: warning
+          # test_file/ holds unmodified copies of DSM's own scripts, used as
+          # test fixtures. They are POSIX sh and not ours to lint.
+          ignore_paths: test_file
+          # One ShellCheck run over every file instead of one per file.
+          check_together: true

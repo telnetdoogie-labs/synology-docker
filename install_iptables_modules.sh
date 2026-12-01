@@ -7,6 +7,7 @@ curl_https_modules() {
 
 # Prints the platform (e.g. 'apollolake') from synoinfo.conf. DSM 7 has 'platform_name';
 # DSM 6 doesn't, but its 'unique' key carries the platform, e.g. 'synology_apollolake_918+'.
+# shellcheck disable=SC2120 # the optional argument exists so tests can pass a fixture
 detect_platform() {
   local synoinfo=${1:-/etc.defaults/synoinfo.conf} platform
   platform=$(/bin/get_key_value "$synoinfo" platform_name)
@@ -248,6 +249,7 @@ remove_script_insert() {
 
 # Explains why the update can't continue without modules. No modules are published for
 # DSM 6 kernels, so DSM 6 is pointed at the newest Docker Engine that doesn't need them.
+# shellcheck disable=SC2120 # the optional argument exists so tests can pass a fixture
 explain_modules_unavailable() {
   local version_file=${1:-/etc.defaults/VERSION} dsm_major
   dsm_major=$(awk -F= '$1 == "majorversion" { gsub(/"/, "", $2); print $2; exit }' "$version_file" 2>/dev/null)

@@ -1,6 +1,6 @@
 name: Release
 
-# Actions → Release → Run workflow (from main). Runs the tests, then tags the next version,
+# Actions > Release > Run workflow (from main). Runs the tests, then tags the next version,
 # attaches a tarball of the scripts, and publishes the release with notes from
 # .github/release-template.md and GitHub's generated changelog.
 #
@@ -42,7 +42,7 @@ jobs:
       contents: write
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
@@ -53,7 +53,7 @@ jobs:
 
       - name: Publish release
         id: release
-        uses: SierraSoftworks/gh-releases@a1d47201b036e0d4843d05ce56bde67dc262b95f # v1.1.0
+        uses: SierraSoftworks/gh-releases@a1d47201b036e0d4843d05ce56bde67dc262b95f
         with:
           token: ${{ github.token }}
           bump: ${{ inputs.bump }}

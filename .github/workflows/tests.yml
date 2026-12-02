@@ -6,27 +6,23 @@ on:
       - main
   pull_request:
   workflow_dispatch:
-  # The release workflow runs these tests first and only publishes if they pass.
   workflow_call:
 
 permissions: {}
 
 concurrency:
-  # A new run of a PR cancels the older one. A run on main, a manual run,
-  # or a workflow_call has a group of its own, so no later run cancels it,
-  # running or pending.
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   regression-tests:
     name: Regression tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
@@ -37,9 +33,6 @@ jobs:
         run: docker run --rm -v "$PWD:/workspace:ro" synology-docker-tests
 
       - name: DSM 6 bash compatibility
-        # DSM 6 ships bash 4.3, where "${arr[@]}" on an empty array is a
-        # fatal unbound-variable error under set -u. Exercise the container
-        # listing with a container-less docker stub to cover that path.
         run: |
           mkdir -p "$RUNNER_TEMP/test-stub"
           printf '#!/bin/sh\nexit 0\n' > "$RUNNER_TEMP/test-stub/docker"
@@ -50,25 +43,19 @@ jobs:
 
   shell-analysis:
     name: ShellCheck
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      SHELLCHECK_IMAGE: koalaman/shellcheck@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
-      - name: Run ShellCheck
-        uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # v2.0.0
-        env:
-          # Follow `source`d files, as the tests do with tests/lib/*.sh.
-          SHELLCHECK_OPTS: -x
-        with:
-          version: v0.10.0
-          severity: warning
-          # test_file/ holds unmodified copies of DSM's own scripts, used as
-          # test fixtures. They are POSIX sh and not ours to lint.
-          ignore_paths: test_file
-          # One ShellCheck run over every file instead of one per file.
-          check_together: true
+      - name: shellcheck -S warning
+        run: |
+          mapfile -t files < <(git ls-files '*.sh' ':!:test_file/*')
+          test "${#files[@]}" -gt 0
+          docker run --rm -v "$PWD:/mnt:ro" "$SHELLCHECK_IMAGE" -S warning -x "${files[@]}"

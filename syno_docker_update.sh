@@ -359,7 +359,7 @@ validate_current_version() {
 #   Updated 'target_docker_version'.
 #======================================================================================================================
 is_semver() {
-  printf '%s\n' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+  grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<< "$1"
 }
 
 version_is_newer() {
@@ -1219,7 +1219,7 @@ execute_extract_bin() {
 
     # Only replace bundled runc versions known to fail on DSM 5.x kernels.
     bundled_runc=$("${temp_dir}/docker/runc" --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
-    if uname -r | grep -q '^5\.' && echo "${bundled_runc}" | grep -Eq '^1\.(3\.([3-9]|[1-9][0-9])|4\.0)$'; then
+    if grep -q '^5\.' <<< "$(uname -r)" && grep -Eq '^1\.(3\.([3-9]|[1-9][0-9])|4\.0)$' <<< "${bundled_runc}"; then
       echo "Bundled runc ${bundled_runc} is incompatible with Kernel v5, downloading / pinning runc ${PINNED_RUNC_VERSION}."
       response=$(curl_https_update -L "${PINNED_RUNC}" --write-out '%{http_code}' -o "${temp_dir}/docker/runc")
       if [ "${response}" != 200 ]; then
@@ -1362,7 +1362,7 @@ execute_restore_bin() {
       ( set -o pipefail
         find "${temp_dir}/docker" -type f ! -name docker-compose -print0 |
           while IFS= read -r -d '' binary; do
-            cp -rpf "$binary" "${SYNO_DOCKER_BIN}/" || exit 1
+            cp -pf "$binary" "${SYNO_DOCKER_BIN}/" || exit 1
           done
       ) || terminate "Could not restore Docker Engine binaries"
     fi

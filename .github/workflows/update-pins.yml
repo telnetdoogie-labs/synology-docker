@@ -1,0 +1,211 @@
+name: Update Pinned Versions
+
+# Watches the upstream releases behind the versions pinned in the install scripts and opens one pull request
+# per component when a newer release is out. Version and SHA-256 are updated together; the hash is computed
+# from the downloaded asset and, where upstream publishes checksum files, checked against them.
+#
+# Nothing is merged automatically: these pins exist for DSM compatibility, so every bump needs a human review.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+concurrency:
+  group: update-pins
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: runc
+            repo: opencontainers/runc
+            file: syno_docker_update.sh
+            version_var: PINNED_RUNC_VERSION
+            sha_var: ""
+            asset: "runc.amd64"
+          - name: fuse-overlayfs
+            repo: containers/fuse-overlayfs
+            file: install_fuse_overlayfs.sh
+            version_var: FUSE_OVERLAYFS_VERSION
+            sha_var: FUSE_OVERLAYFS_SHA256
+            asset: "fuse-overlayfs-x86_64"
+          - name: fuse-overlayfs-snapshotter
+            repo: containerd/fuse-overlayfs-snapshotter
+            file: install_fuse_overlayfs.sh
+            version_var: FUSE_OVERLAYFS_SNAPSHOTTER_VERSION
+            sha_var: FUSE_OVERLAYFS_GRPC_SHA256
+            asset: "containerd-fuse-overlayfs-{v}-linux-amd64.tar.gz"
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NAME: ${{ matrix.name }}
+      REPO: ${{ matrix.repo }}
+      FILE: ${{ matrix.file }}
+      VERSION_VAR: ${{ matrix.version_var }}
+      SHA_VAR: ${{ matrix.sha_var }}
+      ASSET_TEMPLATE: ${{ matrix.asset }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Compare pinned and latest versions
+        id: versions
+        run: |
+          CURRENT=$(sed -nE "s/^readonly ${VERSION_VAR}='([^']+)'.*/\1/p" "$FILE")
+          if [ -z "$CURRENT" ]; then
+            echo "::error::Could not read ${VERSION_VAR} from ${FILE}"
+            exit 1
+          fi
+
+          # releases/latest skips drafts and pre-releases.
+          TAG=$(gh api "repos/${REPO}/releases/latest" --jq '.tag_name')
+          LATEST="${TAG#v}"
+          if ! [[ "$LATEST" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "::error::Unexpected release tag '${TAG}' from ${REPO}"
+            exit 1
+          fi
+
+          echo "Pinned: ${CURRENT}  Latest: ${LATEST}"
+          HIGHER=$(printf '%s\n' "$CURRENT" "$LATEST" | sort -V | tail -1)
+          if [ "$LATEST" = "$CURRENT" ] || [ "$HIGHER" = "$CURRENT" ]; then
+            # Never downgrade: a lower "latest" means upstream re-ordered releases, which needs a human.
+            echo "mode=noop" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BRANCH="pins/${NAME}-${LATEST}"
+          if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
+            echo "Branch ${BRANCH} already exists, nothing to do."
+            echo "mode=noop" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          {
+            echo "mode=update"
+            echo "current=${CURRENT}"
+            echo "latest=${LATEST}"
+            echo "tag=${TAG}"
+            echo "branch=${BRANCH}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download asset and verify checksum
+        id: checksum
+        if: steps.versions.outputs.mode == 'update'
+        env:
+          LATEST: ${{ steps.versions.outputs.latest }}
+          TAG: ${{ steps.versions.outputs.tag }}
+        run: |
+          ASSET="${ASSET_TEMPLATE//\{v\}/$LATEST}"
+          WORK="$RUNNER_TEMP/pin-${NAME}"
+          mkdir -p "$WORK/sums"
+
+          gh release download "$TAG" -R "$REPO" -p "$ASSET" -D "$WORK"
+          HASH=$(sha256sum "$WORK/$ASSET" | cut -d' ' -f1)
+          echo "Computed SHA-256 of ${ASSET}: ${HASH}"
+
+          # Fetch any checksum files the release publishes, whatever they are called.
+          ASSET_NAMES=$(gh api "repos/${REPO}/releases/tags/${TAG}" --jq '.assets[].name')
+          mapfile -t SUM_ASSETS < <(grep -iE 'sha256|checksum' <<< "$ASSET_NAMES" || true)
+          if [ "${#SUM_ASSETS[@]}" -eq 0 ]; then
+            VERIFIED="no (upstream publishes no checksum file; hash computed from the download)"
+            echo "::warning::${REPO} ${TAG} publishes no checksum file"
+          else
+            for f in "${SUM_ASSETS[@]}"; do
+              gh release download "$TAG" -R "$REPO" -p "$f" -D "$WORK/sums"
+            done
+            if grep -rqi "$HASH" "$WORK/sums"; then
+              VERIFIED="yes (matches upstream: ${SUM_ASSETS[*]})"
+            else
+              echo "::error::SHA-256 of ${ASSET} not found in upstream checksum files: ${SUM_ASSETS[*]}"
+              exit 1
+            fi
+          fi
+
+          {
+            echo "asset=${ASSET}"
+            echo "hash=${HASH}"
+            echo "verified=${VERIFIED}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Apply update
+        if: steps.versions.outputs.mode == 'update'
+        env:
+          CURRENT: ${{ steps.versions.outputs.current }}
+          LATEST: ${{ steps.versions.outputs.latest }}
+          HASH: ${{ steps.checksum.outputs.hash }}
+        run: |
+          sed -i -E "s/^(readonly ${VERSION_VAR}=)'[^']+'/\1'${LATEST}'/" "$FILE"
+          grep -qx "readonly ${VERSION_VAR}='${LATEST}'" "$FILE" \
+            || { echo "::error::${VERSION_VAR} not updated"; exit 1; }
+
+          if [ -n "$SHA_VAR" ]; then
+            sed -i -E "s/^(readonly ${SHA_VAR}=)'[0-9a-f]{64}'/\1'${HASH}'/" "$FILE"
+            grep -qx "readonly ${SHA_VAR}='${HASH}'" "$FILE" \
+              || { echo "::error::${SHA_VAR} not updated"; exit 1; }
+          fi
+
+          bash -n "$FILE"
+          git diff
+
+      - name: Open pull request
+        if: steps.versions.outputs.mode == 'update'
+        env:
+          CURRENT: ${{ steps.versions.outputs.current }}
+          LATEST: ${{ steps.versions.outputs.latest }}
+          TAG: ${{ steps.versions.outputs.tag }}
+          BRANCH: ${{ steps.versions.outputs.branch }}
+          ASSET: ${{ steps.checksum.outputs.asset }}
+          HASH: ${{ steps.checksum.outputs.hash }}
+          VERIFIED: ${{ steps.checksum.outputs.verified }}
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add "$FILE"
+          git commit -m "chore: update ${NAME} to ${LATEST}"
+          git push origin "$BRANCH"
+
+          if [ -n "$SHA_VAR" ]; then
+            SHA_LINE="- \`${SHA_VAR}\`: \`${HASH}\`"
+          else
+            SHA_LINE="- ${FILE} pins no checksum for this download (SHA-256 for reference: \`${HASH}\`)"
+          fi
+
+          BODY=$(cat <<EOF
+          Updates \`${VERSION_VAR}\` in \`${FILE}\` from \`${CURRENT}\` to \`${LATEST}\`.
+
+          - Release: https://github.com/${REPO}/releases/tag/${TAG}
+          - Asset: \`${ASSET}\`
+          ${SHA_LINE}
+          - Checksum verified against upstream: ${VERIFIED}
+
+          This pin exists for DSM compatibility. Check the release notes and test on a DSM box before merging.
+          Tests do not run automatically on this PR: close and reopen it to trigger them.
+          EOF
+          )
+          NEW_PR=$(gh pr create --base "$GITHUB_REF_NAME" --head "$BRANCH" \
+            --title "chore: update ${NAME} to ${LATEST}" --body "$BODY")
+          echo "Opened ${NEW_PR}"
+
+          # Close older open PRs for the same component.
+          gh pr list --state open --json number,headRefName \
+            --jq ".[] | select(.headRefName | startswith(\"pins/${NAME}-\")) | select(.headRefName != \"${BRANCH}\") | .number" \
+          | while read -r OLD_PR; do
+              gh pr close "$OLD_PR" --delete-branch --comment "Superseded by ${NEW_PR}."
+            done

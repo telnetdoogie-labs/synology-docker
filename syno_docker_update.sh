@@ -2,9 +2,8 @@
 
 #======================================================================================================================
 # Title         : syno_docker_update.sh
-# Date          : April 30th, 2026
 # Usage         : sudo ./syno_docker_update.sh [OPTIONS] COMMAND
-# Repository    : https://github.com/telnetdoogie/synology-docker.git
+# Repository    : https://github.com/telnetdoogie-labs/synology-docker
 #======================================================================================================================
 
 #======================================================================================================================
@@ -58,10 +57,35 @@ readonly DOWNLOAD_DOCKER="https://download.docker.com/linux/static/stable/${CPU_
 readonly DOWNLOAD_GITHUB='https://github.com/docker/compose'
 readonly PINNED_RUNC_VERSION='1.4.3'
 readonly PINNED_RUNC="https://github.com/opencontainers/runc/releases/download/v${PINNED_RUNC_VERSION}/runc.amd64"
+readonly PINNED_RUNC_SUMS="https://github.com/opencontainers/runc/releases/download/v${PINNED_RUNC_VERSION}/runc.sha256sum"
 readonly GITHUB_API_COMPOSE='https://api.github.com/repos/docker/compose/releases/latest'
 readonly UPDATE_CURL_HTTPS_FLAGS=(--proto '=https' --proto-redir '=https' --tlsv1.2)
 curl_https_update() {
   curl "$@" "${UPDATE_CURL_HTTPS_FLAGS[@]}"
+}
+
+#======================================================================================================================
+# Verifies a downloaded file against the SHA-256 checksum its project publishes, terminating on any failure.
+#======================================================================================================================
+# Arguments:
+#   $1 - Downloaded file
+#   $2 - URL of the published checksum file: a bare hash, or 'HASH  NAME' / 'HASH *NAME' lines
+#   $3 - Name of the file as listed in the checksum file
+# Outputs:
+#   A confirmation line, or a non-zero exit code if the checksum is missing or does not match.
+#======================================================================================================================
+verify_sha256() {
+  local file=$1 sums_url=$2 name=$3 sums expected actual
+  sums=$(curl_https_update -fsSL "${sums_url}") || terminate "Could not download checksum (${sums_url})"
+  expected=$(awk -v name="${name}" 'NF == 1 || $2 == name || $2 == "*" name { print $1; exit }' <<< "${sums}")
+  if ! [[ "${expected}" =~ ^[0-9a-fA-F]{64}$ ]]; then
+    terminate "No SHA-256 checksum for ${name} in ${sums_url}"
+  fi
+  actual=$(sha256sum "${file}" | cut -d' ' -f1) || terminate "Could not compute checksum of ${file}"
+  if [ "${actual,,}" != "${expected,,}" ]; then
+    terminate "Checksum mismatch for ${name} (expected ${expected,,}, got ${actual})"
+  fi
+  echo "Verified SHA-256 checksum of ${name}"
 }
 if [ -d "/var/packages/ContainerManager" ]; then
   readonly SYNO_DOCKER_DIR='/var/packages/ContainerManager'
@@ -1225,6 +1249,7 @@ execute_extract_bin() {
       if [ "${response}" != 200 ]; then
         terminate "runc binary could not be downloaded"
       fi
+      verify_sha256 "${temp_dir}/docker/runc" "${PINNED_RUNC_SUMS}" "${PINNED_RUNC##*/}"
       chmod +x "${temp_dir}/docker/runc" || terminate "Could not set runc executable permission"
       echo "Target runc version: ${PINNED_RUNC_VERSION} (pinned, replaces bundled ${bundled_runc:-Unknown})"
     else
@@ -1301,6 +1326,7 @@ execute_download_compose() {
     if [ "${response}" != 200 ] ; then
       terminate "Binary could not be downloaded"
     fi
+    verify_sha256 "${download_dir}/docker-compose" "${compose_bin}.sha256" "${compose_bin##*/}"
   fi
 }
 

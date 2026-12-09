@@ -66,6 +66,9 @@ update_output=$(
     case "$url" in
       "$DOWNLOAD_DOCKER/docker-29.0.0.tgz") cp "$test_tmp_dir/engine.tgz" "$destination" ;;
       */docker-compose-linux-x86_64) cp "$test_tmp_dir/compose-binary" "$destination" ;;
+      */docker-compose-linux-x86_64.sha256)
+        printf '%s *docker-compose-linux-x86_64\n' "$(sha256sum "$test_tmp_dir/compose-binary" | cut -d' ' -f1)"
+        return 0 ;;
       *) return 22 ;;
     esac
     printf 200

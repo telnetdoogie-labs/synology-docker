@@ -66,9 +66,10 @@ mock_dockerd_running() {
   pgrep() { return 1; }
 }
 
-# Serves files from $mock_downloads by URL basename and logs every requested URL.
+# Serves files from $mock_downloads by URL basename and logs every requested URL. A request for NAME.sha256 with no
+# such file served answers with the real checksum of NAME, so tests only publish a .sha256 file to override it.
 curl() {
-  local url='' destination=''
+  local url='' destination='' name
   while [[ "$#" -gt 0 ]]; do
     case "$1" in
       -o) destination=$2; shift 2 ;;
@@ -77,7 +78,17 @@ curl() {
     esac
   done
   printf '%s\n' "$url" >> "$curl_log"
-  [[ -f "$mock_downloads/${url##*/}" ]] || return 22
+  name=${url##*/}
+  if [[ -z "$destination" && "$name" = *.sha256 ]]; then
+    if [[ -f "$mock_downloads/$name" ]]; then
+      cat "$mock_downloads/$name"
+      return 0
+    fi
+    [[ -f "$mock_downloads/${name%.sha256}" ]] || return 22
+    printf '%s *%s\n' "$(sha256sum "$mock_downloads/${name%.sha256}" | cut -d' ' -f1)" "${name%.sha256}"
+    return 0
+  fi
+  [[ -f "$mock_downloads/$name" ]] || return 22
   cp "$mock_downloads/${url##*/}" "$destination"
   printf 200
 }

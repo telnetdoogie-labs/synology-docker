@@ -4,6 +4,8 @@
 > An unofficial but battle‑tested way to update Docker Engine & Docker Compose on Synology NAS.
 >
 > Originally forked from [markdumay/synology-docker](https://github.com/markdumay/synology-docker)
+>
+> As featured on [XDA Developers](https://www.xda-developers.com/your-synology-nas-is-still-running-a-2023-docker-engine-and-one-change-fixes-it/) (December 2026).
 
 [![Tests](https://github.com/telnetdoogie-labs/synology-docker/actions/workflows/tests.yml/badge.svg)](https://github.com/telnetdoogie-labs/synology-docker/actions/workflows/tests.yml) ![Last Commit][synology-docker-last-commit] ![Issues][synology-docker-issues] ![Pull Requests][synology-docker-pulls] ![License][synology-docker-license]
 

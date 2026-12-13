@@ -57,6 +57,14 @@ if [ -n "$container_name" ]; then
   docker_command+=("--name $(quote_arg "$container_name")")
 fi
 
+debug "network mode..."
+# Keep host, none, container:<id>, and user-defined networks; bridge is the default.
+network_mode=$(echo "$container_info" | jq -r '.[0].HostConfig.NetworkMode // empty')
+case "$network_mode" in
+  ""|default|bridge) ;;
+  *) docker_command+=("--network $(quote_arg "$network_mode")") ;;
+esac
+
 debug "environment variables (filtered)..."
 # Format the remaining environment variables for docker run
 for var in $filtered_env_vars; do

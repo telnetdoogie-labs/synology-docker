@@ -62,7 +62,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Compare pinned and latest versions
         id: versions
@@ -199,8 +199,12 @@ jobs:
           Tests do not run automatically on this PR: close and reopen it to trigger them.
           EOF
           )
+          # The label keeps the stale workflow from closing the PR. gh refuses a label
+          # that doesn't exist yet, so create it first (an existing one is left as is).
+          gh label create dependencies --color 0366d6 \
+            --description "Pull requests that update a dependency file" 2>/dev/null || true
           NEW_PR=$(gh pr create --base "$GITHUB_REF_NAME" --head "$BRANCH" \
-            --title "chore: update ${NAME} to ${LATEST}" --body "$BODY")
+            --title "chore: update ${NAME} to ${LATEST}" --body "$BODY" --label dependencies)
           echo "Opened ${NEW_PR}"
 
           # Close older open PRs for the same component.

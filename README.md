@@ -24,6 +24,7 @@ If you’re comfortable with SSH and `sudo`, this is for you.
 > **This is not supported by Synology.**
 > You can absolutely break things if you ignore instructions. Always have backups.
 > After the upgrade, the ContainerManager UI will no longer work reliably for managing containers or viewing logs.
+> Package Center keeps showing Synology's Container Manager version after the upgrade. Turn off automatic updates for Container Manager (Package Center → Settings → Auto-update), or a Synology package update may replace the newer Docker Engine. If that happens, run the update again.
 
 ### DSM Version
 

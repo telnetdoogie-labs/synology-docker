@@ -55,7 +55,7 @@ readonly SCRIPT_DIR
 readonly CPU_ARCH='x86_64'
 readonly DOWNLOAD_DOCKER="https://download.docker.com/linux/static/stable/${CPU_ARCH}"
 readonly DOWNLOAD_GITHUB='https://github.com/docker/compose'
-readonly PINNED_RUNC_VERSION='1.4.3'
+readonly PINNED_RUNC_VERSION='1.6.0'
 readonly PINNED_RUNC="https://github.com/opencontainers/runc/releases/download/v${PINNED_RUNC_VERSION}/runc.amd64"
 readonly PINNED_RUNC_SUMS="https://github.com/opencontainers/runc/releases/download/v${PINNED_RUNC_VERSION}/runc.sha256sum"
 readonly GITHUB_API_COMPOSE='https://api.github.com/repos/docker/compose/releases/latest'

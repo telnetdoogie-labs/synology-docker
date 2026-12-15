@@ -54,13 +54,13 @@ fi
 # Pinned downloads and their SHA-256 checksums (verified against each project's published checksums)
 #======================================================================================================================
 readonly FUSE_OVERLAYFS_SNAPSHOTTER_VERSION='2.1.7'
-readonly FUSE_OVERLAYFS_VERSION='1.16'
+readonly FUSE_OVERLAYFS_VERSION='1.18'
 readonly FUSE3_DEB_VERSION='3.14.0-4'
 
 readonly FUSE_OVERLAYFS_GRPC_URL="https://github.com/containerd/fuse-overlayfs-snapshotter/releases/download/v${FUSE_OVERLAYFS_SNAPSHOTTER_VERSION}/containerd-fuse-overlayfs-${FUSE_OVERLAYFS_SNAPSHOTTER_VERSION}-linux-amd64.tar.gz"
 readonly FUSE_OVERLAYFS_GRPC_SHA256='d54148043c22381af89cec2a167431e40668716404a1eb682ca69dfb890376f3'
 readonly FUSE_OVERLAYFS_URL="https://github.com/containers/fuse-overlayfs/releases/download/v${FUSE_OVERLAYFS_VERSION}/fuse-overlayfs-${CPU_ARCH}"
-readonly FUSE_OVERLAYFS_SHA256='30c6b9e192600d6854e13397974c709d7cabd980b7d1a4d67defd8eb69677e91'
+readonly FUSE_OVERLAYFS_SHA256='56b0ae0aeb8abb308b068af2f137ed8d1bd239f4f27e21672ff0def861eea1e8'
 readonly FUSE3_DEB_URL="https://deb.debian.org/debian/pool/main/f/fuse3/fuse3_${FUSE3_DEB_VERSION}_amd64.deb"
 readonly FUSE3_DEB_SHA256='63b97d9b9acf9e8346ba59e87aa36a47205f05050808f8e9087dca603fd07ab8'
 readonly LIBFUSE3_DEB_URL="https://deb.debian.org/debian/pool/main/f/fuse3/libfuse3-3_${FUSE3_DEB_VERSION}_amd64.deb"

@@ -1376,6 +1376,24 @@ link_buildx_plugin() {
 }
 
 #======================================================================================================================
+# Lets every user reach the system Docker CLI plugin folder, so non-root users get the plugins linked there (Buildx,
+# and DSM's own Compose link). DSM can leave /usr/local/lib/docker readable by root only, and a folder made under a
+# restrictive umask is too. Only read and search permission is added to the two folders; the plugins in them are not
+# changed, since following a link someone else put there would change a file this script does not manage.
+#======================================================================================================================
+# Outputs:
+#   Plugin folders that every user can search, or a non-zero exit code if their permissions could not be set.
+#======================================================================================================================
+open_cli_plugin_dirs() {
+  local dir
+  for dir in "${DOCKER_CLI_PLUGIN_DIR%/*}" "${DOCKER_CLI_PLUGIN_DIR}"; do
+    if [ -d "${dir}" ] && [ ! -L "${dir}" ]; then
+      chmod a+rx "${dir}" || terminate "Could not make ${dir} readable by all users"
+    fi
+  done
+}
+
+#======================================================================================================================
 # Install the Docker and Docker Compose binaries, unless instructed to skip installation or when 'stage' is set to
 # true.
 #======================================================================================================================
@@ -1402,10 +1420,12 @@ execute_install_bin() {
       cp "${download_dir}"/docker-compose "${SYNO_DOCKER_BIN}"/docker-compose || terminate "Could not install Docker Compose binary"
     fi
     chown root:root "${SYNO_DOCKER_BIN}"/* || terminate "Could not set Docker binary ownership"
-    chmod +x "${SYNO_DOCKER_BIN}"/* || terminate "Could not set Docker binary permissions"
+    # 'a+rx', not '+x': '+x' follows the umask, so under umask 077 non-root users could not run Compose or Buildx.
+    chmod a+rx "${SYNO_DOCKER_BIN}"/* || terminate "Could not set Docker binary permissions"
     if [ "${skip_docker_update}" = 'false' ] && [ -f "${temp_dir}/docker/docker-buildx" ] ; then
       link_buildx_plugin
     fi
+    open_cli_plugin_dirs
     mkdir -p /var/lib/docker/volumes || terminate "Could not create Docker volumes directory"  # creates folder to improve compatability for some containers
   else
     echo "Skipping installation in STAGE mode"
@@ -1445,7 +1465,9 @@ execute_restore_bin() {
       cp "${temp_dir}"/docker/docker-compose "${SYNO_DOCKER_BIN}"/ || terminate "Could not restore Docker Compose binary"
     fi
     chown root:root "${SYNO_DOCKER_BIN}"/* || terminate "Could not set Docker binary ownership"
-    chmod +x "${SYNO_DOCKER_BIN}"/* || terminate "Could not set Docker binary permissions"
+    # 'a+rx', not '+x': '+x' follows the umask, so under umask 077 non-root users could not run Compose or Buildx.
+    chmod a+rx "${SYNO_DOCKER_BIN}"/* || terminate "Could not set Docker binary permissions"
+    open_cli_plugin_dirs
   else
     echo "Skipping restore in STAGE mode"
   fi

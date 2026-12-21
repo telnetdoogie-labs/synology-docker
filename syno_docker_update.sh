@@ -58,6 +58,12 @@ readonly DOWNLOAD_GITHUB='https://github.com/docker/compose'
 readonly PINNED_RUNC_VERSION='1.6.0'
 readonly PINNED_RUNC="https://github.com/opencontainers/runc/releases/download/v${PINNED_RUNC_VERSION}/runc.amd64"
 readonly PINNED_RUNC_SUMS="https://github.com/opencontainers/runc/releases/download/v${PINNED_RUNC_VERSION}/runc.sha256sum"
+# Docker's static Engine archive has no Buildx, so 'docker build' and Compose fall back to the legacy builder without it.
+readonly PINNED_BUILDX_VERSION='0.39.1'
+readonly PINNED_BUILDX="https://github.com/docker/buildx/releases/download/v${PINNED_BUILDX_VERSION}/buildx-v${PINNED_BUILDX_VERSION}.linux-amd64"
+readonly PINNED_BUILDX_SUMS="https://github.com/docker/buildx/releases/download/v${PINNED_BUILDX_VERSION}/checksums.txt"
+# First system folder the Docker CLI searches for plugins; DSM links docker-compose there too.
+readonly DOCKER_CLI_PLUGIN_DIR='/usr/local/lib/docker/cli-plugins'
 readonly GITHUB_API_COMPOSE='https://api.github.com/repos/docker/compose/releases/latest'
 readonly UPDATE_CURL_HTTPS_FLAGS=(--proto '=https' --proto-redir '=https' --tlsv1.2)
 curl_https_update() {
@@ -188,7 +194,7 @@ usage() {
   echo
   echo "Commands:"
   echo "  backup                 Create a backup of Docker and Docker Compose binaries and dockerd configuration"
-  echo "  download [PATH]        Download Docker and Docker Compose binaries to PATH"
+  echo "  download [PATH]        Download Docker, Docker Compose, and Docker Buildx binaries to PATH"
   echo "  install [PATH]         Update Docker and Docker Compose from files on PATH"
   echo "  restore                Restore Docker and Docker Compose from backup (works with the package stopped)"
   echo "  start                  Start the Docker package and report why if it doesn't come up"
@@ -1194,14 +1200,16 @@ execute_backup() {
 }
 
 #======================================================================================================================
-# Downloads the targeted Docker binary archive, unless instructed to skip the download.
+# Downloads the targeted Docker binary archive and the pinned Docker Buildx plugin, unless instructed to skip the
+# download.
 #======================================================================================================================
 # Globals:
 #   - download_dir
 #   - skip_docker_update
 #   - target_docker_version
 # Outputs:
-#   A downloaded Docker binaries archive, or a non-zero exit code if the download has failed.
+#   A downloaded Docker binaries archive and a verified 'docker-buildx' binary, or a non-zero exit code if either
+#   download has failed.
 #======================================================================================================================
 execute_download_bin() {
   if [ "${skip_docker_update}" = 'false' ] ; then
@@ -1212,6 +1220,13 @@ execute_download_bin() {
     if [ "${response}" != 200 ] ; then
       terminate "Binary could not be downloaded"
     fi
+
+    echo "Downloading Docker Buildx ${PINNED_BUILDX_VERSION} (${PINNED_BUILDX})"
+    response=$(curl_https_update -L "${PINNED_BUILDX}" --write-out '%{http_code}' -o "${download_dir}/docker-buildx")
+    if [ "${response}" != 200 ] ; then
+      terminate "Docker Buildx binary could not be downloaded"
+    fi
+    verify_sha256 "${download_dir}/docker-buildx" "${PINNED_BUILDX_SUMS}" "${PINNED_BUILDX##*/}"
   fi
 }
 
@@ -1254,6 +1269,15 @@ execute_extract_bin() {
       echo "Target runc version: ${PINNED_RUNC_VERSION} (pinned, replaces bundled ${bundled_runc:-Unknown})"
     else
       echo "Target runc version: ${bundled_runc:-Unknown} (bundled)"
+    fi
+
+    # Buildx is installed with the Engine binaries. Download folders made before Buildx was added lack it.
+    if [ -f "${download_dir}/docker-buildx" ] ; then
+      cp "${download_dir}/docker-buildx" "${temp_dir}/docker/docker-buildx" || terminate "Could not stage Docker Buildx binary"
+      chmod +x "${temp_dir}/docker/docker-buildx" || terminate "Could not set Docker Buildx executable permission"
+      echo "Including Docker Buildx (${download_dir}/docker-buildx)"
+    else
+      echo "No Docker Buildx binary in ${download_dir}, so Buildx is not installed or changed"
     fi
   fi
 }
@@ -1331,6 +1355,45 @@ execute_download_compose() {
 }
 
 #======================================================================================================================
+# Links the installed Docker Buildx binary into the system Docker CLI plugin folder, so 'docker build' and Compose use
+# BuildKit. A link that is already in place is kept, and a 'docker-buildx' this script did not link is left alone.
+#======================================================================================================================
+# Outputs:
+#   A 'docker-buildx' link in the plugin folder, or a non-zero exit code if it could not be created.
+#======================================================================================================================
+link_buildx_plugin() {
+  local target="${SYNO_DOCKER_BIN}/docker-buildx" link="${DOCKER_CLI_PLUGIN_DIR}/docker-buildx"
+  if [ -L "${link}" ] && [ "$(readlink "${link}")" = "${target}" ]; then
+    return 0
+  fi
+  if [ -e "${link}" ] || [ -L "${link}" ]; then
+    echo "Leaving the existing Docker CLI plugin ${link} in place; Buildx was installed to ${target}"
+    return 0
+  fi
+  mkdir -p "${DOCKER_CLI_PLUGIN_DIR}" || terminate "Could not create Docker CLI plugin folder (${DOCKER_CLI_PLUGIN_DIR})"
+  ln -s "${target}" "${link}" || terminate "Could not link Docker Buildx into ${DOCKER_CLI_PLUGIN_DIR}"
+  echo "Linked Docker Buildx into ${DOCKER_CLI_PLUGIN_DIR}"
+}
+
+#======================================================================================================================
+# Lets every user reach the system Docker CLI plugin folder, so non-root users get the plugins linked there (Buildx,
+# and DSM's own Compose link). DSM can leave /usr/local/lib/docker readable by root only, and a folder made under a
+# restrictive umask is too. Only read and search permission is added to the two folders; the plugins in them are not
+# changed, since following a link someone else put there would change a file this script does not manage.
+#======================================================================================================================
+# Outputs:
+#   Plugin folders that every user can search, or a non-zero exit code if their permissions could not be set.
+#======================================================================================================================
+open_cli_plugin_dirs() {
+  local dir
+  for dir in "${DOCKER_CLI_PLUGIN_DIR%/*}" "${DOCKER_CLI_PLUGIN_DIR}"; do
+    if [ -d "${dir}" ] && [ ! -L "${dir}" ]; then
+      chmod a+rx "${dir}" || terminate "Could not make ${dir} readable by all users"
+    fi
+  done
+}
+
+#======================================================================================================================
 # Install the Docker and Docker Compose binaries, unless instructed to skip installation or when 'stage' is set to
 # true.
 #======================================================================================================================
@@ -1357,7 +1420,12 @@ execute_install_bin() {
       cp "${download_dir}"/docker-compose "${SYNO_DOCKER_BIN}"/docker-compose || terminate "Could not install Docker Compose binary"
     fi
     chown root:root "${SYNO_DOCKER_BIN}"/* || terminate "Could not set Docker binary ownership"
-    chmod +x "${SYNO_DOCKER_BIN}"/* || terminate "Could not set Docker binary permissions"
+    # 'a+rx', not '+x': '+x' follows the umask, so under umask 077 non-root users could not run Compose or Buildx.
+    chmod a+rx "${SYNO_DOCKER_BIN}"/* || terminate "Could not set Docker binary permissions"
+    if [ "${skip_docker_update}" = 'false' ] && [ -f "${temp_dir}/docker/docker-buildx" ] ; then
+      link_buildx_plugin
+    fi
+    open_cli_plugin_dirs
     mkdir -p /var/lib/docker/volumes || terminate "Could not create Docker volumes directory"  # creates folder to improve compatability for some containers
   else
     echo "Skipping installation in STAGE mode"
@@ -1397,7 +1465,9 @@ execute_restore_bin() {
       cp "${temp_dir}"/docker/docker-compose "${SYNO_DOCKER_BIN}"/ || terminate "Could not restore Docker Compose binary"
     fi
     chown root:root "${SYNO_DOCKER_BIN}"/* || terminate "Could not set Docker binary ownership"
-    chmod +x "${SYNO_DOCKER_BIN}"/* || terminate "Could not set Docker binary permissions"
+    # 'a+rx', not '+x': '+x' follows the umask, so under umask 077 non-root users could not run Compose or Buildx.
+    chmod a+rx "${SYNO_DOCKER_BIN}"/* || terminate "Could not set Docker binary permissions"
+    open_cli_plugin_dirs
   else
     echo "Skipping restore in STAGE mode"
   fi

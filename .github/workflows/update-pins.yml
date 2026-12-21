@@ -38,6 +38,12 @@ jobs:
             version_var: PINNED_RUNC_VERSION
             sha_var: ""
             asset: "runc.amd64"
+          - name: buildx
+            repo: docker/buildx
+            file: syno_docker_update.sh
+            version_var: PINNED_BUILDX_VERSION
+            sha_var: ""
+            asset: "buildx-v{v}.linux-amd64"
           - name: fuse-overlayfs
             repo: containers/fuse-overlayfs
             file: install_fuse_overlayfs.sh

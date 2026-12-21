@@ -12,7 +12,7 @@ trap 'printf "FAIL: %s at line %s: %s\n" "${BASH_SOURCE[0]}" "$LINENO" "$BASH_CO
 
 init_update_fixture() {
   # A new shell per case isolates function mocks and globals; reset simulated DSM files.
-  rm -rf /var/packages/ContainerManager
+  rm -rf /var/packages/ContainerManager /usr/local/lib/docker/cli-plugins
   mkdir -p /var/packages/ContainerManager/{target/usr/bin,etc,scripts} /usr/syno/{bin,sbin}
   docker() { [[ "$1" = ps ]]; }
   # shellcheck source=syno_docker_update.sh

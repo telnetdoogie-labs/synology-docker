@@ -24,6 +24,7 @@ cp "$SYNO_DOCKER_BIN/dockerd" "$test_tmp_dir/engine/docker/dockerd"
 printf 'staged-only\n' >> "$test_tmp_dir/engine/docker/docker"
 tar -czf "$test_tmp_dir/engine.tgz" -C "$test_tmp_dir/engine" docker
 printf 'compose-binary\n' > "$test_tmp_dir/compose-binary"
+printf 'buildx-binary\n' > "$test_tmp_dir/buildx-binary"
 printf 'majorversion="7"\nproductversion="7.2"\n' > /etc.defaults/VERSION
 
 cat > /usr/syno/bin/synopkg <<'EOF'
@@ -68,6 +69,10 @@ update_output=$(
       */docker-compose-linux-x86_64) cp "$test_tmp_dir/compose-binary" "$destination" ;;
       */docker-compose-linux-x86_64.sha256)
         printf '%s *docker-compose-linux-x86_64\n' "$(sha256sum "$test_tmp_dir/compose-binary" | cut -d' ' -f1)"
+        return 0 ;;
+      "$PINNED_BUILDX") cp "$test_tmp_dir/buildx-binary" "$destination" ;;
+      "$PINNED_BUILDX_SUMS")
+        printf '%s *%s\n' "$(sha256sum "$test_tmp_dir/buildx-binary" | cut -d' ' -f1)" "${PINNED_BUILDX##*/}"
         return 0 ;;
       *) return 22 ;;
     esac

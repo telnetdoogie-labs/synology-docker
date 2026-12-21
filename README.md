@@ -56,10 +56,10 @@ Portainer currently **persists the original logging driver** used when a contain
 
 At a high level:
 
-1. Downloads official Docker & Compose binaries
+1. Downloads official Docker & Compose binaries. With the Docker Engine it also downloads Docker Buildx (pinned, and checked against the checksums its release publishes), which Docker's Engine archive doesn't include. Without Buildx, `docker build` and Compose builds fall back to the deprecated legacy builder
 2. Backs up your existing Docker install
 3. Stops Docker safely
-4. Replaces binaries & config
+4. Replaces binaries & config. Buildx is installed next to the Docker binaries and linked into `/usr/local/lib/docker/cli-plugins`, beside Compose. A `docker-buildx` plugin you put there yourself is left alone. If you're already on the latest Docker, Buildx comes with the next Engine update
 5. For Docker 28+, installs the `iptable_raw` / `ip6table_raw` kernel modules and loads them before Docker starts (a systemd drop-in on DSM 7, so it survives Container Manager updates). If you're already on the latest Docker, `sudo ./syno_docker_update.sh only_script` moves an older setup over to the drop-in. Before anything is downloaded or backed up, the update checks that modules are installed or published for your kernel and platform, and stops if they aren't
 6. Keeps Docker's firewall rules in effect. Container Manager's startup script restores the `FORWARD` jumps to `DOCKER-USER` and `DOCKER-FORWARD` once Docker is up, and starts a small guard (`syno_docker_forward_guard.sh`, copied next to that script) that puts them back whenever DSM drops them, for IPv4 and IPv6. With the DSM firewall enabled, DSM rewrites the firewall a few seconds after every container start or stop and drops those jumps; without them, `DOCKER-USER` rules are ignored and `internal: true` networks are not isolated. If you're already on the latest Docker, run `sudo ./syno_docker_update.sh only_script` and then restart Container Manager to get the guard. See [DSM firewall and published ports](#dsm-firewall-and-published-ports) for where the jumps go
 7. On models with a 3.x kernel (such as 3.10), repairs Docker's bridge networks. Docker creates each bridge with its own MAC address, and these kernels then drop everything sent to the bridge, so containers on bridge networks can't reach the NAS, the LAN, or the internet. The same guard changes each Docker bridge's address and changes it back, once, which makes the kernel accept it. That covers `docker0` and the bridge of every network, whether Docker created it (`br-...`) or DSM's Docker package did before the update (`docker-...`); bridges for networks created later are done within a few seconds. If you're already on the latest Docker, run `sudo ./syno_docker_update.sh only_script` and then restart Container Manager to get it
@@ -173,7 +173,7 @@ sudo ./syno_docker_update.sh [OPTIONS] COMMAND
 | Command         | Description                                                  |
 | --------------- | ------------------------------------------------------------ |
 | `backup`        | Backup Docker binaries & config                              |
-| `download PATH` | Download Docker & Compose binaries                           |
+| `download PATH` | Download Docker, Compose & Buildx binaries                   |
 | `install PATH`  | Install from downloaded files                                |
 | `restore`       | Restore from backup (works with Container Manager stopped)   |
 | `logger`        | Update logging driver only                                   |

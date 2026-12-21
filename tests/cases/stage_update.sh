@@ -15,6 +15,7 @@ installed_config_hash=$(sha256sum "$SYNO_DOCKER_JSON" | cut -d' ' -f1)
 installed_script_hash=$(sha256sum "$SYNO_DOCKER_SCRIPT" | cut -d' ' -f1)
 tar -czf "$test_tmp_dir/engine.tgz" -C "$test_tmp_dir/engine" docker
 printf 'compose-binary\n' > "$test_tmp_dir/compose-binary"
+printf 'buildx-binary\n' > "$test_tmp_dir/buildx-binary"
 printf 'majorversion="7"\nproductversion="7.2"\n' > /etc.defaults/VERSION
 
 # Act: invoke the updater with --stage and mocked downloads.
@@ -44,6 +45,10 @@ stage_output=$(
       */docker-compose-linux-x86_64.sha256)
         printf '%s *docker-compose-linux-x86_64\n' "$(sha256sum "$test_tmp_dir/compose-binary" | cut -d' ' -f1)"
         return 0 ;;
+      "$PINNED_BUILDX") cp "$test_tmp_dir/buildx-binary" "$destination" ;;
+      "$PINNED_BUILDX_SUMS")
+        printf '%s *%s\n' "$(sha256sum "$test_tmp_dir/buildx-binary" | cut -d' ' -f1)" "${PINNED_BUILDX##*/}"
+        return 0 ;;
       *) return 22 ;;
     esac
     printf 200
@@ -59,6 +64,8 @@ stage_dir=$(printf '%s\n' "$stage_output" | sed -n 's/^Staged files: //p' | tail
 expect_success 'staging path is reported' test -n "$stage_dir"
 expect_file_exists "$stage_dir/docker-29.0.0.tgz" 'engine download is retained'
 expect_file_exists "$stage_dir/docker-compose" 'Compose download is retained'
+expect_file_exists "$stage_dir/docker-buildx" 'Buildx download is retained'
+expect_file_absent "$DOCKER_CLI_PLUGIN_DIR/docker-buildx" 'stage must not link Buildx'
 expect_file_exists "$stage_dir/docker/docker" 'extracted engine is retained'
 expect_file_exists "$test_tmp_dir/staged.tgz" 'backup is retained'
 expect_eq "$installed_docker_hash" "$(sha256sum "$SYNO_DOCKER_BIN/docker" | cut -d' ' -f1)" 'stage must not replace installed Docker'

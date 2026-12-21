@@ -28,6 +28,18 @@ prepare_update_run_fixture() {
   }
   mock_installed_versions '' '' ''
   mock_dockerd_running false
+  publish_buildx
+}
+
+# Publishes the pinned Buildx binary and the checksum list its release serves, with an entry for another platform
+# first. $1, if given, replaces the listed checksum of the Linux amd64 binary.
+# shellcheck disable=SC2120 # Cases pass $1; ShellCheck only sees the call without it in this file.
+publish_buildx() {
+  local asset=${PINNED_BUILDX##*/} other_hash
+  printf '#!/bin/sh\n# buildx %s\n' "$PINNED_BUILDX_VERSION" > "$mock_downloads/$asset"
+  other_hash=$(printf '0%.0s' {1..64})
+  printf '%s *buildx-v%s.darwin-arm64\n%s *%s\n' "$other_hash" "$PINNED_BUILDX_VERSION" \
+    "${1:-$(sha256sum "$mock_downloads/$asset" | cut -d' ' -f1)}" "$asset" > "$mock_downloads/${PINNED_BUILDX_SUMS##*/}"
 }
 
 # DSM 7 package tool that keeps its state between calls and records every action.
@@ -67,7 +79,8 @@ mock_dockerd_running() {
 }
 
 # Serves files from $mock_downloads by URL basename and logs every requested URL. A request for NAME.sha256 with no
-# such file served answers with the real checksum of NAME, so tests only publish a .sha256 file to override it.
+# such file served answers with the real checksum of NAME, so tests only publish a .sha256 file to override it. A
+# request without -o, such as for a published checksum list, answers with the served file on stdout.
 curl() {
   local url='' destination='' name
   while [[ "$#" -gt 0 ]]; do
@@ -89,6 +102,10 @@ curl() {
     return 0
   fi
   [[ -f "$mock_downloads/$name" ]] || return 22
+  if [[ -z "$destination" ]]; then
+    cat "$mock_downloads/$name"
+    return 0
+  fi
   cp "$mock_downloads/${url##*/}" "$destination"
   printf 200
 }

@@ -111,6 +111,9 @@ readonly SYNO_DOCKER_SCRIPT_PATH="${SYNO_DOCKER_DIR}/scripts"
 readonly SYNO_DOCKER_SCRIPT="${SYNO_DOCKER_SCRIPT_PATH}/start-stop-status"
 readonly SYNO_DOCKER_JSON_PATH="${SYNO_DOCKER_DIR}/etc"
 readonly SYNO_DOCKER_JSON="${SYNO_DOCKER_JSON_PATH}/dockerd.json"
+readonly SYNO_DOCKER_INFO="${SYNO_DOCKER_DIR}/INFO"
+# Put in front of the package version, so Package Center never sees a newer one to install.
+readonly SYNO_AUTOUPDATE_PREFIX='9999'
 readonly SYNO_DOCKER_FORWARD_GUARD="${SYNO_DOCKER_SCRIPT_PATH}/syno_docker_forward_guard.sh"
 readonly SYNO_DOCKER_SCRIPT_FORWARDING="            # Added by docker update\n          iptables -P FORWARD ACCEPT\n          iptables -C FORWARD -j DOCKER-FORWARD 2>/dev/null || iptables -I FORWARD 1 -j DOCKER-FORWARD\n          /bin/sh ${SYNO_DOCKER_FORWARD_GUARD} </dev/null >/dev/null 2>\&1 \&"
 readonly SYNO_SERVICE_STOP_TIMEOUT='10m'
@@ -203,6 +206,8 @@ usage() {
   echo "  logger                 Update ONLY the logging driver to the local logger (a proactive preparation step)"
   echo "  only_script            Update ONLY the start-stop-status IP forwarding block and how the iptables modules"
   echo "                         are loaded (no binaries, no restart). Run it after a Container Manager package update"
+  echo "  disable_autoupdate     Stop Package Center from updating the Docker package (automatically or manually)"
+  echo "  enable_autoupdate      Let Package Center update the Docker package again"
   echo "  validate               Validates versions available for update"
   echo
 }
@@ -1791,6 +1796,62 @@ migrate_module_loading() {
 }
 
 #======================================================================================================================
+# Stops Package Center from updating the Docker package, or lets it again. DSM has no documented command to turn off
+# updates for one package, so this puts a prefix in front of the version in the package's INFO file, which makes the
+# installed version look newer than any release. A package reinstall or manual update writes a new INFO file, so
+# updates have to be disabled again after one.
+# The version prefix approach comes from syno_hdd_db.sh by Dave (007revad), which uses it for the drive database package:
+# https://github.com/007revad/Synology_HDD_db
+#======================================================================================================================
+# Globals:
+#   - command
+#   - stage
+# Outputs:
+#   Updated package INFO file, or a non-zero exit code (leaving the file unchanged) if the version can't be changed.
+#======================================================================================================================
+execute_autoupdate() {
+  local file version new_version info_temp action='Enabling'
+  [ "${command}" = 'disable_autoupdate' ] && action='Disabling'
+  print_status "${action} Package Center updates for ${SYNO_DOCKER_SERV_NAME}"
+  if [ "${stage}" = 'true' ] ; then
+    echo "Skipping package update settings in STAGE mode"
+    return
+  fi
+
+  file=$(realpath "${SYNO_DOCKER_INFO}") && [ -f "${file}" ] || terminate "Could not find ${SYNO_DOCKER_INFO}"
+  version=$(sed -n 's/^version="\(.*\)"[[:space:]]*$/\1/p' "${file}")
+  # A single version such as '24.0.2-1535', with or without the prefix. Anything else is left alone.
+  if ! [[ "${version}" =~ ^[0-9]+(\.[0-9]+)+(-[0-9]+)?$ ]] ; then
+    terminate "Could not read the package version in ${file}. Nothing was changed."
+  fi
+
+  new_version="${version#"${SYNO_AUTOUPDATE_PREFIX}"}"
+  [ "${command}" = 'disable_autoupdate' ] && new_version="${SYNO_AUTOUPDATE_PREFIX}${new_version}"
+  if [ "${new_version}" = "${version}" ] ; then
+    echo "Nothing to change (package version: ${version})"
+    return
+  fi
+
+  info_temp=$(mktemp "${file}.XXXXXX") || terminate "Could not create a temporary package INFO file"
+  if ! cp -p "${file}" "${info_temp}" ||
+    ! sed -i "s/^version=\".*\"/version=\"${new_version}\"/" "${info_temp}" ||
+    ! grep -qxF "version=\"${new_version}\"" "${info_temp}" ||
+    ! mv "${info_temp}" "${file}" ; then
+    rm -f "${info_temp}"
+    terminate "Could not change the package version in ${file}"
+  fi
+
+  echo "Package version changed from ${version} to ${new_version}"
+  if [ "${command}" = 'disable_autoupdate' ] ; then
+    echo "Package Center shows the new number and no longer offers updates for ${SYNO_DOCKER_SERV_NAME}."
+    echo "To undo this, for example before a major DSM upgrade, run:"
+    printf '  sudo %q enable_autoupdate\n' "${SCRIPT_DIR}/syno_docker_update.sh"
+  else
+    echo "Package Center can update ${SYNO_DOCKER_SERV_NAME} again, depending on its Auto-update settings."
+  fi
+}
+
+#======================================================================================================================
 # Sets up fuse-overlayfs storage when asked for with --fuse-overlayfs (see install_fuse_overlayfs.sh). Runs before
 # Docker is stopped, so a declined or failed setup leaves Docker untouched.
 #======================================================================================================================
@@ -1926,7 +1987,8 @@ main() {
         target="${1:-}"
         validate_target "Invalid target"
         ;;
-      backup | restore | update | logger | validate | only_script | start | stop )
+      backup | restore | update | logger | validate | only_script | start | stop | \
+      disable_autoupdate | enable_autoupdate )
         command="$1"
         ;;
       download | install )
@@ -1948,6 +2010,10 @@ main() {
       total_steps=1
       execute_update_script
       migrate_module_loading
+      ;;
+    disable_autoupdate | enable_autoupdate )
+      total_steps=1
+      execute_autoupdate
       ;;
     backup )
       total_steps=1

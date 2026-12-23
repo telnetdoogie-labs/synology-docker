@@ -1738,6 +1738,26 @@ install_modules() {
 }
 
 #======================================================================================================================
+# Checks that the AppArmor profile Docker 29+ needs can be installed, before anything is downloaded, backed up or
+# stopped. Read-only.
+#======================================================================================================================
+# Globals:
+#   - install_apparmor
+#   - stage
+#   - target_docker_version
+# Outputs:
+#   Terminates with a non-zero exit code if the profile can't be installed.
+#======================================================================================================================
+validate_apparmor_profile() {
+  if [ "${install_apparmor}" != 'true' ] || [ "${stage}" = 'true' ]; then
+    return
+  fi
+  echo "Checking the AppArmor setup Docker ${target_docker_version} needs..."
+  bash "${SCRIPT_DIR}/install_apparmor_profile.sh" --check ||
+    terminate "The AppArmor profile Docker ${target_docker_version} needs can't be installed. Nothing was downloaded or changed."
+}
+
+#======================================================================================================================
 # Installs apparmor_parser wrapper and docker-default AppArmor profile for v29+ (see install_apparmor_profile.sh)
 #======================================================================================================================
 # Globals:
@@ -2040,6 +2060,7 @@ main() {
       define_setup_steps
       validate_forwarding_anchor
       validate_iptables_modules
+      validate_apparmor_profile
       confirm_operation
       execute_backup
       execute_extract_bin
@@ -2101,6 +2122,7 @@ main() {
       validate_db_logger
       validate_forwarding_anchor
       validate_iptables_modules
+      validate_apparmor_profile
       confirm_operation
       execute_backup
       execute_download_bin

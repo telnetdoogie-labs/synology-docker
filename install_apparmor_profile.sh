@@ -90,6 +90,15 @@ if [ ! -x "$PARSER" ] || { [ -e "$REAL_PARSER" ] && ! is_our_wrapper; }; then
   echo "ERROR: Cannot safely replace the AppArmor parser at $PARSER" >&2
   exit 1
 fi
+if is_our_wrapper; then
+  if [ ! -x "$REAL_PARSER" ]; then
+    echo "ERROR: Original AppArmor parser is missing at $REAL_PARSER" >&2
+    exit 1
+  fi
+elif head -n 1 "$PARSER" | grep -q '^#!'; then
+  echo "ERROR: Refusing to replace an unmanaged AppArmor parser script" >&2
+  exit 1
+fi
 if [ -f "$PROFILE" ] && [ ! -f "$PROFILE_MARKER" ] && ! is_our_wrapper; then
   echo "ERROR: Existing unmanaged AppArmor profile at $PROFILE" >&2
   exit 1
@@ -98,6 +107,13 @@ if ! grep -q 'docker-default.profile' "$SSS" &&
   ! grep -qE '^[[:space:]]*# start docker[[:space:]]*$' "$SSS"; then
   echo "ERROR: Docker startup profile anchor not found in $SSS" >&2
   exit 1
+fi
+
+# Read-only check run by syno_docker_update.sh before it downloads or changes anything: everything above can stop the
+# install, and nothing has been written yet.
+if [ "$1" = "--check" ]; then
+  echo " - AppArmor profile can be installed."
+  exit 0
 fi
 
 wrapper_temp=''
@@ -173,11 +189,7 @@ if is_our_wrapper; then
   mv "$wrapper_temp" "$PARSER" || exit 1
   echo " - apparmor_parser stdin wrapper updated ? 🟢"
 else
-  # Original ELF binary
-  if head -n 1 "$PARSER" | grep -q '^#!'; then
-    echo "ERROR: Refusing to replace an unmanaged AppArmor parser script" >&2
-    exit 1
-  fi
+  # Original ELF binary (a script was refused above)
   mv "$PARSER" "$REAL_PARSER" || exit 1
   parser_installed='true'
   mv "$wrapper_temp" "$PARSER" || exit 1

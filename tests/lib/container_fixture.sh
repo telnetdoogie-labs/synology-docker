@@ -13,6 +13,11 @@ docker() {
         printf '%s\n' "$DOCKER_FIXTURE"
       fi
       ;;
+    image)
+      # The image's own settings, for cases that set them. Otherwise the image is gone.
+      [[ -n "${IMAGE_FIXTURE:-}" ]] || return 1
+      printf '%s\n' "$IMAGE_FIXTURE"
+      ;;
     ps)
       [[ "${2:-}" = '-aq' ]] || return 2
       if [[ "${MOCK_LIST_MODE:-}" = 'ps_fail' ]]; then

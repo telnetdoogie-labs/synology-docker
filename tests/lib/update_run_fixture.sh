@@ -23,6 +23,10 @@ prepare_update_run_fixture() {
     [[ -n "$mock_compose_version" ]] && printf 'Docker Compose version v%s\n' "$mock_compose_version"
   }
   containerd() { printf 'containerd containerd.io v1.7.0 test\n'; }
+  # The container sees the host's AppArmor setting (on for GitHub's runners), which must not decide these cases.
+  bash() {
+    [[ "$1" = "$SCRIPT_DIR/install_apparmor_profile.sh" ]] || command bash "$@"
+  }
   runc() {
     [[ -n "$mock_runc_version" ]] && printf 'runc version %s\ncommit: v%s-0-gtest\n' "$mock_runc_version" "$mock_runc_version"
   }

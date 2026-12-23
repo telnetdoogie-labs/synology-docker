@@ -239,7 +239,7 @@ Things to know before switching:
 
 - Images and containers from the old storage driver won't be visible afterward. Pull images and recreate containers; volumes and bind mounts are kept.
 - It starts a separate containerd at boot (`/usr/local/etc/rc.d/containerd-fuse-overlayfs.sh`) and turns off Synology's `updater` tool, which would otherwise switch the driver back to `aufs`.
-- The installer refuses to run on any driver other than `aufs`, and does nothing if your kernel supports overlay.
+- The installer refuses to run on any driver other than `aufs`, and does nothing if your kernel supports overlay. If Docker is still on `aufs` after that, an update to Docker 24+ stops before Docker is stopped and tells you to switch to `overlay2`.
 - To undo it: `sudo ./install_fuse_overlayfs.sh --uninstall`, then restart Container Manager.
 
 ## Testing

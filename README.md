@@ -26,7 +26,7 @@ If you’re comfortable with SSH and `sudo`, this is for you.
 > **This is not supported by Synology.**
 > You can absolutely break things if you ignore instructions. Always have backups.
 > After the upgrade, the ContainerManager UI will no longer work reliably for managing containers or viewing logs.
-> Package Center keeps showing Synology's Container Manager version after the upgrade. Turn off automatic updates for Container Manager (Package Center → Settings → Auto-update), or a Synology package update may replace the newer Docker Engine. If that happens, run the update again.
+> Package Center keeps showing Synology's Container Manager version after the upgrade. Turn off automatic updates for Container Manager (Package Center → Settings → Auto-update, or [from the command line](#stop-package-center-from-updating-container-manager)), or a Synology package update may replace the newer Docker Engine. If that happens, run the update again.
 
 ### DSM Version
 
@@ -56,7 +56,7 @@ Portainer currently **persists the original logging driver** used when a contain
 
 At a high level:
 
-1. Downloads official Docker & Compose binaries. With the Docker Engine it also downloads Docker Buildx (pinned, and checked against the checksums its release publishes), which Docker's Engine archive doesn't include. Without Buildx, `docker build` and Compose builds fall back to the deprecated legacy builder
+1. Downloads official Docker & Compose binaries. With the Docker Engine, it also downloads Docker Buildx (pinned and checked against the checksums its release publishes), which Docker's Engine archive doesn't include. Without Buildx, `docker build` and Compose builds fall back to the deprecated legacy builder
 2. Backs up your existing Docker install
 3. Stops Docker safely
 4. Replaces binaries & config. Buildx is installed next to the Docker binaries and linked into `/usr/local/lib/docker/cli-plugins`, beside Compose. A `docker-buildx` plugin you put there yourself is left alone. If you're already on the latest Docker, Buildx comes with the next Engine update
@@ -126,7 +126,7 @@ For a **non‑Compose** container, `syno_docker_list_containers.sh` prints a bes
 ./sdmf            # guided menu: inventory -> export -> validate -> recreate
 ```
 
-Re‑run `syno_docker_list_containers.sh` until **everything** says `local`. The listing includes stopped containers so `db`-logger failures remain visible.
+Re‑run `syno_docker_list_containers.sh` until **everything** says `local`. The listing includes stopped containers, so `db`-logger failures remain visible.
 
 > Containers created via `docker run` will show a _best‑guess_ recreate command, including environment values inline. Review it before running — for anything sensitive or non‑trivial, prefer the migration tool above.
 
@@ -148,9 +148,19 @@ git pull
 sudo ./syno_docker_update.sh update
 ```
 
+### Stop Package Center from updating Container Manager
+
+```bash
+sudo ./syno_docker_update.sh disable_autoupdate
+```
+
+This affects only Container Manager (or Docker on older versions). DSM has no documented command to turn off updates for one package, so the script puts `9999` in front of the version in the package's `INFO` file. Package Center then shows a version like `999924.0.2-1535` and finds no newer one, so it doesn't offer manual updates either. Containers keep running.
+
+To go back, for example, before a major DSM upgrade or to update Container Manager yourself, run `sudo ./syno_docker_update.sh enable_autoupdate`. Reinstalling or updating the package also resets it, so run `disable_autoupdate` again afterward.
+
 ### Lots of containers?
 
-The update has to stop Container Manager, and Synology's stop can give up early if a container is slow to shut down (one container ignoring SIGTERM is enough). If you run a lot of containers, stop them yourself before updating; the script's stop step then has little left to do and finishes in seconds.
+The update has to stop Container Manager, and Synology's stop can give up early if a container is slow to shut down (one container ignoring SIGTERM is enough). If you run many containers, stop them yourself before updating; the script's stop step then has little left to do and finishes in seconds.
 
 If the stop does time out, the script stops before replacing anything and shows the package status. Wait for the stop to finish (or stop the stuck container), check `sudo synopkg status ContainerManager`, then run the update again.
 
@@ -177,6 +187,8 @@ sudo ./syno_docker_update.sh [OPTIONS] COMMAND
 | `install PATH`  | Install from downloaded files                                |
 | `restore`       | Restore from backup (works with Container Manager stopped)   |
 | `logger`        | Update logging driver only                                   |
+| `disable_autoupdate` | Stop Package Center from updating Container Manager   |
+| `enable_autoupdate`  | Let Package Center update Container Manager again     |
 | `update`        | Full backup + update                                         |
 | `start`         | Start Container Manager, reporting why if it doesn't come up |
 | `stop`          | Stop Container Manager, waiting for it to finish             |
@@ -195,7 +207,7 @@ sudo ./syno_docker_update.sh [OPTIONS] COMMAND
 
 ## DSM firewall and published ports
 
-By default the guard puts Docker's `FORWARD` jumps first, ahead of DSM's `-j FORWARD_FIREWALL`. That is standard Docker behavior: Docker's rules accept traffic to published container ports before the DSM firewall sees it, so DSM firewall rules don't apply to those ports. Filter that traffic in `DOCKER-USER` instead.
+By default, the guard puts Docker's `FORWARD` jumps first, ahead of DSM's `-j FORWARD_FIREWALL`. That is standard Docker behavior: Docker's rules accept traffic to published container ports before the DSM firewall sees it, so DSM firewall rules don't apply to those ports. Filter that traffic in `DOCKER-USER` instead.
 
 To make published ports pass the DSM firewall first and Docker's rules after it, put the jumps right after DSM's chain:
 
@@ -203,9 +215,9 @@ To make published ports pass the DSM firewall first and Docker's rules after it,
 echo 'placement=after-firewall' | sudo tee /var/packages/ContainerManager/etc/syno_docker_forward_guard.conf
 ```
 
-The guard reads this file on every check, so the change applies within a few seconds without a restart. Remove the file, or set `placement=first`, to go back. With the DSM firewall off there is no `FORWARD_FIREWALL` jump, and the jumps go first either way. Right after Container Manager starts, the jumps are briefly first until the guard moves them.
+The guard reads this file on every check, so the change applies within a few seconds without a restart. To revert, remove the file or set `placement=first`. With the DSM firewall off, there is no `FORWARD_FIREWALL` jump, and the jumps go first either way. Right after Container Manager starts, the jumps are briefly first until the guard moves them.
 
-On some units (seen on a DS220+ with DSM 7.4.1 and the DSM firewall enabled), DSM's own `iptables` doesn't add rules to `FORWARD` itself. It puts them in a `DEFAULT_FORWARD` chain that runs after `FORWARD_FIREWALL`. The guard can't move them from there, so on those units the jumps end up after the DSM firewall whatever the setting, and the DSM firewall applies to published ports. To see where they are, run `sudo iptables-save -t filter | grep -E '^-A (FORWARD|DEFAULT_FORWARD) '`.
+On some units (seen on a DS220+ with DSM 7.4.1 and the DSM firewall enabled), DSM's own `iptables` doesn't add rules to `FORWARD` itself. It puts them in a `DEFAULT_FORWARD` chain that runs after `FORWARD_FIREWALL`. The guard can't move them from there, so on those units the jumps end up after the DSM firewall, whatever the setting, and the DSM firewall applies to published ports. To see where they are, run `sudo iptables-save -t filter | grep -E '^-A (FORWARD|DEFAULT_FORWARD) '`.
 
 ## fuse-overlayfs (volumes on `aufs` without overlay support)
 
@@ -226,7 +238,7 @@ sudo ./install_fuse_overlayfs.sh
 Things to know before switching:
 
 - Images and containers from the old storage driver won't be visible afterward. Pull images and recreate containers; volumes and bind mounts are kept.
-- It starts a separate containerd at boot (`/usr/local/etc/rc.d/containerd-fuse-overlayfs.sh`) and disables Synology's `updater` tool, which would otherwise switch the driver back to `aufs`.
+- It starts a separate containerd at boot (`/usr/local/etc/rc.d/containerd-fuse-overlayfs.sh`) and turns off Synology's `updater` tool, which would otherwise switch the driver back to `aufs`.
 - The installer refuses to run on any driver other than `aufs`, and does nothing if your kernel supports overlay.
 - To undo it: `sudo ./install_fuse_overlayfs.sh --uninstall`, then restart Container Manager.
 
@@ -247,7 +259,7 @@ docker run --rm -v "$PWD:/workspace:ro" synology-docker-tests bash tests/run.sh 
 
 `tests/run.sh` discovers behavior-named scripts in `tests/cases/`. Each file tests one logical behavior—several assertions may belong to that behavior, and closely related input variations can stay together. Cases start in fresh Bash processes, run independently, and should not depend on order. Pick a case name from `tests/cases/` to run it alone, or run the full suite as above. The source checkout is mounted read-only. `updater_*` cases exercise functions sourced from `syno_docker_update.sh`; `runtime_probe_*` cases exercise the separate, optional `tests/check-dsm-runtime.sh` preflight. Passing a probe case does **not** establish that the updater enforces the same rule. The updater retains its own DSM guard because running the probe is not required before invoking the updater.
 
-**When adding or changing a test, aim for useful feedback and protection of production functionality.** Name the behavior the user relies on, then exercise the production script or function that actually enforces it. Give each logical behavior an independently runnable case in `tests/cases/`—not a file for every assertion, and not one catch-all file for unrelated behaviors. A failure should tell the next contributor what contract broke, while the runner continues to report other failures. Keep cases human-readable and meaningful: use arrange → act → expect, descriptive names, and assertions that explain the expected behavior. Share bulky setup through a narrow fixture, but leave each case's purpose and expectations visible. Run the focused case and the full suite after a change; if it is unclear whether a case protects the intended production branch, check it with a temporary, targeted regression or mutation. Do not mistake a passing mock for real DSM compatibility.
+**When adding or changing a test, aim for useful feedback and protection of production functionality.** Name the behavior the user relies on, then exercise the production script or function that actually enforces it. Give each logical behavior an independently runnable case in `tests/cases/`—not a file for every assertion, and not one catch-all file for unrelated behaviors. A failure should tell the next contributor which contract broke, while the runner continues reporting other failures. Keep cases human-readable and meaningful: use arrange → act → expect, descriptive names, and assertions that explain the expected behavior. Share bulky setup through a narrow fixture, but leave each case's purpose and expectations visible. Run the focused case and the full suite after a change; if it is unclear whether a case protects the intended production branch, check it with a temporary, targeted regression or mutation. Do not mistake a passing mock for real DSM compatibility.
 
 Name each assertion's contract instead of using an anonymous `[[ ... ]]` check. For example:
 
@@ -277,7 +289,7 @@ sh tests/check-dsm-runtime.sh 29
 
 Replace `29` with the planned Docker Engine major version. The updater requires `/bin/bash`, `jq`, `curl`, `docker`, `realpath`, `readlink -f`, `mktemp -d`, `diff`, `date`, and GNU-compatible `timeout --foreground`, in addition to standard shell utilities. It also needs DSM's `synopkg` (DSM 7) or `synoservicectl` (DSM 6). For a Docker Engine 28+ target, the probe additionally checks `insmod`, `lsmod`, `iptables`, `sha256sum`, and `/bin/get_key_value`. Kernel modules are downloaded over HTTPS (TLS 1.2) from `synology-kernelmodules` `main` for your kernel and platform, and checked against the `SHA256SUMS` published with them before they are installed; unsupported combinations need manually installed modules. `/bin/sh` may be a different shell; run scripts through their shebangs rather than invoking Bash scripts with `sh`.
 
-The [virtual-dsm project](https://github.com/vdsm/virtual-dsm) can boot selected DSM 7 `.pat` releases, but requires a Linux KVM host; its README says Docker Desktop on macOS is unsupported. Its DSM 6 path has an [open D-Bus stability issue](https://github.com/vdsm/virtual-dsm/issues/1122), so validate DSM 6 on real hardware. The project further restricts use of Virtual DSM to official Synology hardware. Use actual NAS hardware for package, service-control, and kernel-module integration testing; keep every test to DSM 6 or DSM 7.
+The [virtual-dsm project](https://github.com/vdsm/virtual-dsm) can boot selected DSM 7 `.pat` releases, but requires a Linux KVM host; its README says Docker Desktop on macOS is unsupported. Its DSM 6 path has an [open D-Bus stability issue](https://github.com/vdsm/virtual-dsm/issues/1122), so validate DSM 6 on real hardware. The project further restricts Virtual DSM use to official Synology hardware. Use actual NAS hardware for package, service-control, and kernel-module integration testing; keep every test to DSM 6 or DSM 7.
 
 ### Manual integration matrix
 
@@ -290,11 +302,11 @@ Run these checks only in a disposable, snapshot-backed environment with the Syno
 
 For each environment, run `sh tests/check-dsm-runtime.sh 29` (using the planned Engine major), record `docker -v` and `docker-compose -v`, start a small representative workload, then run `sudo ./syno_docker_update.sh update`. Verify the service is started, both version commands succeed, and the workload is healthy. Run `sudo ./manual-tests/test_docker_network.sh` before and after the update; every check should pass both times (see [`manual-tests/README.md`](manual-tests/README.md)). Test rollback separately with a named backup and verify the restored versions. Do not treat a successful Virtual DSM run as coverage of physical kernel-module or driver compatibility.
 
-An update stops rather than silently downgrading if release detection fails or an automatic target is older than the installed version. To deliberately downgrade during `update`, specify `--docker VERSION` or `--compose VERSION` together with `--force`; an older offline Docker archive passed to `install PATH` also requires `--force`. Required module and AppArmor preparation is still performed. Backups are written as owner-only files and are never overwritten. On a Synology shared folder, the folder's permissions (ACLs) take precedence over the file's own, so a backup there can be readable by anyone with access to the folder. Run the script from a folder only administrators can open, or name a path there with `--backup /path/to/backup.tgz`. `--stage update` leaves downloads in the printed private directory so you can inspect them or pass them to `install PATH`. If a change fails after the service has stopped, the script reports the backup path and exits nonzero; it does not automatically restart mixed binaries. Diagnose the failure and restore the backup with `sudo ./syno_docker_update.sh --backup /path/to/backup.tgz restore` before retrying.
+An update stops rather than silently downgrading if release detection fails or an automatic target is older than the installed version. To deliberately downgrade during `update`, specify `--docker VERSION` or `--compose VERSION` together with `--force`; an older offline Docker archive passed to `install PATH` also requires `--force`. Required module and AppArmor preparation is still performed. Backups are written as owner-only files and are never overwritten. On a Synology shared folder, the folder's permissions (ACLs) take precedence over the file's own, so anyone with access to the folder can read a backup there. Run the script from a folder only administrators can access, or specify a path with `--backup /path/to/backup.tgz`. `--stage update` leaves downloads in the printed private directory so you can inspect them or pass them to `install PATH`. If a change fails after the service has stopped, the script reports the backup path and exits nonzero; it does not automatically restart mixed binaries. Diagnose the failure and restore the backup with `sudo ./syno_docker_update.sh --backup /path/to/backup.tgz restore` before retrying.
 
 ## Contributing
 
-PRs are **VERY** welcome here. Many of the recent updates have been contributed by users just like you.
+PRs are **VERY** welcome here. Users like you have contributed many recent updates.
 
 1. Open an [Issue](https://github.com/telnetdoogie-labs/synology-docker/issues)
 2. [Fork the repo](https://github.com/telnetdoogie-labs/synology-docker/fork)
@@ -311,6 +323,7 @@ PRs are **VERY** welcome here. Many of the recent updates have been contributed 
 - Awesome IP Forward rules fix and AppArmor update for v29+ by [@Salvora](https://github.com/Salvora)
 - AppArmor update / fix by [@Auddis](https://github.com/Auddis)
 - fuse-overlayfs support by [@doctorpangloss](https://github.com/doctorpangloss) ([AppMana](https://github.com/AppMana/forks-synology-docker))
+- Approach for blocking Container Manager package updates by Dave ([@007revad](https://github.com/007revad)), from `syno_hdd_db.sh` in [Synology_HDD_db](https://github.com/007revad/Synology_HDD_db)
 
 ## Special Thanks
 

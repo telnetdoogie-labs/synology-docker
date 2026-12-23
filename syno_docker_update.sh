@@ -1895,6 +1895,11 @@ setup_fuse_overlayfs() {
   "${SCRIPT_DIR}/install_fuse_overlayfs.sh" ${fuse_args} || \
     terminate "fuse-overlayfs was not set up, so the update was stopped. Docker has not been changed."
 
+  # The installer does nothing when the kernel supports overlay, which leaves an unusable 'aufs' driver in place.
+  # Repeat the storage driver check that --fuse-overlayfs skipped, while Docker is still running.
+  install_fuse='false'
+  define_storage_driver
+
   # dockerd will depend on the snapshotter and the separate containerd (normally started at boot by the rc.d script).
   # They use their own sockets, so they can start now alongside the running Docker, which reads its new configuration
   # when it's restarted later in the update.

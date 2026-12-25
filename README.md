@@ -318,7 +318,7 @@ PRs are **VERY** welcome here. Users like you have contributed many recent updat
 
 - Original work by [@markdumay](https://github.com/markdumay)
 - Extensive testing by [@mrmuiz](https://github.com/mrmuiz)
-- Kernel 5.x runc issue/resolution and additional repo contributions and maintenance by [@bslatyer](https://github.com/bslatyer)
+- Kernel 5.x runc issue/resolution and additional repo contributions and maintenance by [@xmarqs](https://github.com/xmarqs)
 - Network‑pain endurance by [@CodeNodeNomad](https://github.com/CodeNodeNomad)
 - Awesome IP Forward rules fix and AppArmor update for v29+ by [@Salvora](https://github.com/Salvora)
 - AppArmor update / fix by [@Auddis](https://github.com/Auddis)
@@ -327,7 +327,7 @@ PRs are **VERY** welcome here. Users like you have contributed many recent updat
 
 ## Special Thanks
 
-- [@bslatyer](https://github.com/bslatyer) for repo maintenance and proactive stewardship and co-ownership
+- [@xmarqs](https://github.com/xmarqs) for repo maintenance and proactive stewardship and co-ownership
 - **Marius** @ [MariusHosting](https://mariushosting.com) for linking to the repo from his [August 2026 post](https://mariushosting.com/synology-new-docker-version-24-0-2-1706/)
 
 ## Origin

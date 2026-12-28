@@ -308,17 +308,19 @@ An update stops rather than silently downgrading if release detection fails or a
 
 PRs are **VERY** welcome here. Users like you have contributed many recent updates.
 
-1. Open an [Issue](https://github.com/telnetdoogie-labs/synology-docker/issues)
+1. Open an [Issue](https://github.com/telnetdoogie-labs/synology-docker/issues) and wait for a maintainer to agree on the approach. You can skip this for a small bug fix.
 2. [Fork the repo](https://github.com/telnetdoogie-labs/synology-docker/fork)
 3. Make and test your change on real hardware
-4. Submit a PR back to this repo, and link with a comment to the Issue you created.
+4. Submit a PR back to this repo, and link the Issue if you opened one.
 5. Provide details on what you did, what you've tested it on, and the results of those tests.
+
+Using AI? Follow [AGENTS.md](AGENTS.md): start your issue or PR with its `AI-assisted:` line, read everything before you submit it, and keep to one AI-assisted PR at a time. PRs that no person has read will be closed without review.
 
 ## Credits
 
 - Original work by [@markdumay](https://github.com/markdumay)
 - Extensive testing by [@mrmuiz](https://github.com/mrmuiz)
-- Kernel 5.x runc issue/resolution and additional repo contributions and maintenance by [@xmarqs](https://github.com/xmarqs)
+- Kernel 5.x runc issue/resolution and additional repo contributions and maintenance by [@ajmarqs](https://github.com/ajmarqs)
 - Network‑pain endurance by [@CodeNodeNomad](https://github.com/CodeNodeNomad)
 - Awesome IP Forward rules fix and AppArmor update for v29+ by [@Salvora](https://github.com/Salvora)
 - AppArmor update / fix by [@Auddis](https://github.com/Auddis)
@@ -327,7 +329,7 @@ PRs are **VERY** welcome here. Users like you have contributed many recent updat
 
 ## Special Thanks
 
-- [@xmarqs](https://github.com/xmarqs) for repo maintenance and proactive stewardship and co-ownership
+- [@ajmarqs](https://github.com/ajmarqs) for repo maintenance and proactive stewardship and co-ownership
 - **Marius** @ [MariusHosting](https://mariushosting.com) for linking to the repo from his [August 2026 post](https://mariushosting.com/synology-new-docker-version-24-0-2-1706/)
 
 ## Origin
